@@ -7,6 +7,8 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from pathlib import Path
 
+    import pytest
+
 from typer.testing import CliRunner
 
 from hyperweave.cli import app
@@ -302,3 +304,33 @@ def test_motion_register_refuses_without_structural_anchor() -> None:
     )
     assert result.exit_code != 0
     assert "no inner circuit to count" in result.output
+
+
+def test_spec_file_utf8_decodes_under_non_utf8_locale(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """UTF-8 --spec-file JSON decodes regardless of the host locale encoding."""
+    from pathlib import Path as _Path
+
+    spec_file = tmp_path / "input.json"
+    spec_file.write_text(
+        '{"topology": "pipeline", "nodes": [{"id": "a", "label": "源"}, {"id": "b", "label": "B"}], '
+        '"edges": [{"source": "a", "target": "b"}]}',
+        encoding="utf-8",
+    )
+    out_svg = tmp_path / "result.svg"
+
+    orig_read_text = _Path.read_text
+
+    def _gbk_default_read_text(
+        self: _Path, encoding: str | None = None, errors: str | None = None, newline: str | None = None
+    ) -> str:
+        effective_encoding = "gbk" if self == spec_file and encoding is None else encoding
+        return orig_read_text(self, encoding=effective_encoding, errors=errors, newline=newline)
+
+    monkeypatch.setattr(_Path, "read_text", _gbk_default_read_text)
+
+    result = runner.invoke(
+        app,
+        ["compose", "diagram", "--spec-file", str(spec_file), "-o", str(out_svg)],
+    )
+    assert result.exit_code == 0, result.output
+    assert "源" in out_svg.read_text(encoding="utf-8")
