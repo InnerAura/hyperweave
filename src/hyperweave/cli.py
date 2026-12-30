@@ -186,7 +186,7 @@ def _read_spec_source(spec_file: Path) -> tuple[str, Any]:
         import json
 
         try:
-            data = json.loads(spec_file.read_text())
+            data = json.loads(spec_file.read_text(encoding="utf-8"))
         except json.JSONDecodeError as exc:
             typer.echo(f"Error: {spec_file} is not valid JSON: {exc}", err=True)
             raise typer.Exit(2) from exc
